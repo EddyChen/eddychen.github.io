@@ -15,6 +15,7 @@ vi.mock('../stores/auth', () => ({
 }))
 import { createGithubClient } from '../api/github'
 import { useNotes } from './notes'
+import { parseFrontmatter } from '../lib/frontmatter'
 
 const client = {
   getCatalog: vi.fn(),
@@ -79,5 +80,29 @@ describe('useNotes', () => {
     expect(arg.raw).toContain('title: My Note')
     expect(arg.catalog).toHaveLength(1)
     expect(catalog.value).toHaveLength(1)
+  })
+
+  it('saveNote escapes special-char titles/summaries so frontmatter round-trips (I-4)', async () => {
+    client.getCatalog.mockResolvedValue([])
+    client.writeNote.mockResolvedValue(undefined)
+    const { saveNote } = useNotes()
+    await saveNote({ title: 'Vue: 入门指南', tags: ['dev', 'vue'], category: 'dev', summary: 'a: b, c', markdown: 'body' })
+    const arg = client.writeNote.mock.calls[0][0] as { raw: string }
+    const { frontmatter } = parseFrontmatter(arg.raw)
+    expect(frontmatter.title).toBe('Vue: 入门指南')
+    expect(frontmatter.summary).toBe('a: b, c')
+    expect(frontmatter.tags).toEqual(['dev', 'vue'])
+  })
+
+  it('saveNote appends -2 suffix on same-day same-title collision instead of overwriting (I-5)', async () => {
+    const date = new Date().toISOString().slice(0, 10)
+    client.getCatalog.mockResolvedValue([
+      { title: 'My Note', date, tags: [], summary: '', category: 'dev', path: `dev/${date}-my-note.md` },
+    ])
+    client.writeNote.mockResolvedValue(undefined)
+    const { saveNote } = useNotes()
+    await saveNote({ title: 'My Note', tags: [], category: 'dev', summary: '', markdown: 'body' })
+    const arg = client.writeNote.mock.calls[0][0] as { path: string }
+    expect(arg.path).toBe(`dev/${date}-my-note-2.md`)
   })
 })

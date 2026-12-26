@@ -3,6 +3,7 @@ import { createGithubClient } from '../api/github'
 import { useAuth } from './auth'
 import { parseFrontmatter } from '../lib/frontmatter'
 import { slugify } from '../lib/markdown'
+import { dump } from 'js-yaml'
 import type { CatalogEntry, Note } from '../types'
 
 const CATALOG_CACHE_KEY = 'nn.catalog'
@@ -101,19 +102,20 @@ async function saveNote(input: {
 }): Promise<void> {
   const date = new Date().toISOString().slice(0, 10)
   const slug = slugify(input.title) || 'untitled'
-  const path = `${input.category}/${date}-${slug}.md`
-  const raw = [
-    '---',
-    `title: ${input.title}`,
-    `date: ${date}`,
-    `tags: [${input.tags.join(', ')}]`,
-    `summary: ${input.summary}`,
-    '---',
-    '',
-    input.markdown,
-  ].join('\n')
   // 重拉最新 catalog（仓库为准）再合并，避免用陈旧内存态覆盖掉带外新增的笔记
   const existing = (await client().getCatalog()) ?? []
+  // I-5：同日同标题碰撞 → 追加 -2/-3 后缀，避免静默覆盖旧笔记
+  const taken = new Set(existing.map((e) => e.path))
+  let path = `${input.category}/${date}-${slug}.md`
+  let n = 2
+  while (taken.has(path)) {
+    path = `${input.category}/${date}-${slug}-${n}.md`
+    n++
+  }
+  // I-4：frontmatter 用 js-yaml dump 序列化，对含特殊字符（冒号/引号/逗号）的值正确转义加引号，
+  // 避免「Vue: 指南」这类标题写坏仓库里的 frontmatter、重开时静默丢标题/日期/摘要
+  const fm = dump({ title: input.title, date, tags: input.tags, summary: input.summary })
+  const raw = `---\n${fm}---\n\n${input.markdown}`
   const entry: CatalogEntry = {
     title: input.title,
     date,
