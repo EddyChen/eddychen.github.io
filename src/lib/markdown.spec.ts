@@ -18,6 +18,14 @@ describe('renderMarkdown', () => {
   it('neutralizes javascript: urls', () => {
     expect(renderMarkdown('[x](javascript:alert(1))')).not.toContain('javascript:')
   })
+
+  it('adds heading ids matching extractToc slugs (for TOC anchors)', () => {
+    const md = '## Hello World\n\n### Foo Bar'
+    const html = renderMarkdown(md)
+    expect(html).toContain('id="hello-world"')
+    expect(html).toContain('id="foo-bar"')
+    expect(extractToc(md).map((t) => t.slug)).toEqual(['hello-world', 'foo-bar'])
+  })
 })
 
 describe('extractToc', () => {

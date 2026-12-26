@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it'
+import anchor from 'markdown-it-anchor'
 import hljs from 'highlight.js'
 import DOMPurify from 'dompurify'
 
@@ -35,6 +36,9 @@ const md = new MarkdownIt({
 // 使 DOMPurify 没机会剥 href。改为放行、由始终执行的 DOMPurify 统一消毒危险协议
 // （规格 Review Focus #4："被 DOMPurify 清除，绝不执行"）。
 md.validateLink = () => true
+
+// 给标题加 id（复用与 extractToc 共享的 slugify），保证 TOC 的 #slug 锚点对应标题 id。
+md.use(anchor, { slugify })
 
 export function renderMarkdown(text: string): string {
   return DOMPurify.sanitize(md.render(text))
