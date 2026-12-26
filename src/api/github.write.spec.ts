@@ -49,3 +49,22 @@ describe('writeNote', () => {
     expect(patches.length).toBe(2) // 冲突后重试了一次
   })
 })
+
+describe('writeCatalog', () => {
+  it('commits only catalog.json (one blob), no note file', async () => {
+    const client = createGithubClient({ token: 't', owner: 'EddyChen', repo: 'notes' })
+    fetchMock
+      .mockResolvedValueOnce(json({ object: { sha: 'commitsha' } })) // GET ref
+      .mockResolvedValueOnce(json({ tree: { sha: 'basetree' } })) // GET commit
+      .mockResolvedValueOnce(json({ sha: 'blobCatalog' })) // POST blob (catalog only)
+      .mockResolvedValueOnce(json({ sha: 'newtree' })) // POST tree
+      .mockResolvedValueOnce(json({ sha: 'newcommit' })) // POST commit
+      .mockResolvedValueOnce(json({ object: { sha: 'newcommit' } })) // PATCH ref
+
+    await client.writeCatalog([{ title: 'X', date: '2026-12-26', tags: [], summary: '', category: 'dev', path: 'dev/x.md' }])
+
+    const calls = fetchMock.mock.calls.map((c) => `${(c[1] as RequestInit | undefined)?.method || 'GET'} ${c[0]}`)
+    expect(calls.filter((m) => m.includes('git/blobs')).length).toBe(1) // catalog-only: exactly 1 blob
+    expect(calls.some((m) => m.startsWith('PATCH') && m.includes('git/refs/heads/main'))).toBe(true)
+  })
+})

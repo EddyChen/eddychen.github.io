@@ -32,6 +32,7 @@ export interface GithubClient {
   getFile(path: string): Promise<string>
   getCatalog(): Promise<CatalogEntry[] | null>
   writeNote(input: { path: string; raw: string; catalog: CatalogEntry[] }): Promise<void>
+  writeCatalog(catalog: CatalogEntry[]): Promise<void>
 }
 
 // base64 → utf-8（浏览器安全；GitHub contents 的 base64 可能含换行）
@@ -94,48 +95,36 @@ export function createGithubClient(opts: { token: string; owner: string; repo: s
     return decodeBase64Utf8(data.content)
   }
 
-  // 一次原子写尝试：ref → commit → 2×blob → tree → commit → PATCH ref。
-  // PATCH 遇 409/422 抛 ConflictError，由 writeNote 触发重试。
-  async function writeOnce(input: { path: string; raw: string; catalog: CatalogEntry[] }): Promise<void> {
+  // 原子提交多个文件：ref → commit(base tree) → 逐个 blob → tree → commit → PATCH ref。
+  // PATCH 遇 409/422 抛 ConflictError（由 withRetry 触发重拉 base 重试）。
+  async function atomicCommit(files: Array<{ path: string; content: string }>, message: string): Promise<void> {
     const ref = (await getJson(`${repoBase}/git/ref/heads/${BRANCH}`)) as { object?: { sha?: string } }
     const commitSha = ref.object?.sha
     if (!commitSha) throw new GithubError('could not resolve ref sha')
 
-    const commit = (await getJson(`${repoBase}/git/commits/${commitSha}`)) as { tree?: { sha?: string } }
-    const baseTreeSha = commit.tree?.sha
+    const head = (await getJson(`${repoBase}/git/commits/${commitSha}`)) as { tree?: { sha?: string } }
+    const baseTreeSha = head.tree?.sha
     if (!baseTreeSha) throw new GithubError('could not resolve base tree sha')
 
-    const noteBlob = (await getJson(`${repoBase}/git/blobs`, {
-      method: 'POST',
-      body: JSON.stringify({ content: encodeBase64Utf8(input.raw), encoding: 'base64' }),
-    })) as { sha?: string }
-    if (!noteBlob.sha) throw new GithubError('blob (note) creation failed')
+    const tree: Array<{ path: string; mode: string; type: string; sha: string }> = []
+    for (const f of files) {
+      const blob = (await getJson(`${repoBase}/git/blobs`, {
+        method: 'POST',
+        body: JSON.stringify({ content: encodeBase64Utf8(f.content), encoding: 'base64' }),
+      })) as { sha?: string }
+      if (!blob.sha) throw new GithubError(`blob creation failed: ${f.path}`)
+      tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha })
+    }
 
-    const catalogBlob = (await getJson(`${repoBase}/git/blobs`, {
+    const newTree = (await getJson(`${repoBase}/git/trees`, {
       method: 'POST',
-      body: JSON.stringify({ content: encodeBase64Utf8(JSON.stringify(input.catalog)), encoding: 'base64' }),
+      body: JSON.stringify({ base_tree: baseTreeSha, tree }),
     })) as { sha?: string }
-    if (!catalogBlob.sha) throw new GithubError('blob (catalog) creation failed')
-
-    const tree = (await getJson(`${repoBase}/git/trees`, {
-      method: 'POST',
-      body: JSON.stringify({
-        base_tree: baseTreeSha,
-        tree: [
-          { path: input.path, mode: '100644', type: 'blob', sha: noteBlob.sha },
-          { path: 'catalog.json', mode: '100644', type: 'blob', sha: catalogBlob.sha },
-        ],
-      }),
-    })) as { sha?: string }
-    if (!tree.sha) throw new GithubError('tree creation failed')
+    if (!newTree.sha) throw new GithubError('tree creation failed')
 
     const newCommit = (await getJson(`${repoBase}/git/commits`, {
       method: 'POST',
-      body: JSON.stringify({
-        message: `chore(notes): update ${input.path}`,
-        tree: tree.sha,
-        parents: [commitSha],
-      }),
+      body: JSON.stringify({ message, tree: newTree.sha, parents: [commitSha] }),
     })) as { sha?: string }
     if (!newCommit.sha) throw new GithubError('commit creation failed')
 
@@ -147,6 +136,19 @@ export function createGithubClient(opts: { token: string; owner: string; repo: s
       throw new ConflictError(`ref update conflict (${res.status})`)
     }
     if (!res.ok) await throwTyped(res)
+  }
+
+  // 冲突时重拉 base 重试一次；仍冲突则抛原错
+  async function withRetry(fn: () => Promise<void>): Promise<void> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await fn()
+        return
+      } catch (e) {
+        if (e instanceof ConflictError && attempt === 0) continue
+        throw e
+      }
+    }
   }
 
   return {
@@ -184,16 +186,21 @@ export function createGithubClient(opts: { token: string; owner: string; repo: s
     },
 
     async writeNote(input) {
-      // 冲突（409/422）时重新拉取 base 并重试一次；仍冲突则抛 ConflictError
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          await writeOnce(input)
-          return
-        } catch (e) {
-          if (e instanceof ConflictError && attempt === 0) continue
-          throw e
-        }
-      }
+      await withRetry(() =>
+        atomicCommit(
+          [
+            { path: input.path, content: input.raw },
+            { path: 'catalog.json', content: JSON.stringify(input.catalog) },
+          ],
+          `chore(notes): update ${input.path}`,
+        ),
+      )
+    },
+
+    async writeCatalog(catalog) {
+      await withRetry(() =>
+        atomicCommit([{ path: 'catalog.json', content: JSON.stringify(catalog) }], 'chore(notes): rebuild catalog'),
+      )
     },
   }
 }
