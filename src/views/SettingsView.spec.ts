@@ -18,6 +18,21 @@ vi.mock('../stores/auth', () => ({
   useAuth: () => ({ token, status, error, setToken, validate, logout, getOwner, getRepo }),
 }))
 
+const mockRebuild = vi.fn().mockResolvedValue(undefined)
+vi.mock('../stores/notes', () => ({
+  useNotes: () => ({
+    rebuild: mockRebuild,
+    loading: ref(false),
+    error: ref(null),
+    catalog: ref([]),
+    recent: vi.fn(() => []),
+    loadCatalog: vi.fn(),
+    byCategory: vi.fn(() => []),
+    byTag: vi.fn(() => []),
+    getNote: vi.fn(),
+  }),
+}))
+
 import SettingsView from './SettingsView.vue'
 
 beforeEach(() => {
@@ -47,5 +62,12 @@ describe('SettingsView', () => {
     error.value = 'token rejected'
     const w = mount(SettingsView)
     expect(w.html()).toMatch(/无效|invalid|失败/i)
+  })
+
+  it('has a rebuild-index button that calls rebuild (I-6)', async () => {
+    const w = mount(SettingsView)
+    expect(w.find('button.rebuild').exists()).toBe(true)
+    await w.find('button.rebuild').trigger('click')
+    expect(mockRebuild).toHaveBeenCalled()
   })
 })

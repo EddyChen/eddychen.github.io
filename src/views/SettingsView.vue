@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useAuth } from '../stores/auth'
+import { useNotes } from '../stores/notes'
 
 const { status, error, setToken, validate, logout, getOwner, getRepo } = useAuth()
+const { rebuild, loading: rebuilding } = useNotes()
 const draft = ref('')
 
 async function onSave() {
@@ -40,6 +42,14 @@ async function onSave() {
       <h2>仓库</h2>
       <p class="repo">{{ getOwner() }}/{{ getRepo() }}</p>
       <button class="logout" @click="logout">登出</button>
+    </section>
+
+    <section class="rebuild-section">
+      <h2>索引</h2>
+      <p>带外修改笔记后，重建索引以同步 catalog。</p>
+      <button class="rebuild" :disabled="rebuilding" @click="rebuild">
+        {{ rebuilding ? '重建中…' : '重建索引' }}
+      </button>
     </section>
   </div>
 </template>
