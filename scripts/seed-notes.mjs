@@ -1,7 +1,12 @@
 #!/usr/bin/env node
-// 一次性初始化 notes 仓库：若 catalog.json 不存在，原子创建 catalog.json + 一篇示例笔记。
+// 一次性初始化 notes 仓库：若 catalog.json 不存在，创建 catalog.json + 一篇示例笔记。
 // 用法：GITHUB_TOKEN=*** node scripts/seed-notes.mjs
 // 可选 env：NOTES_OWNER（默认 EddyChen）、NOTES_REPO（默认 notes）、NOTES_BRANCH（默认 main）
+//
+// 为什么用 Contents API 而不是 Git Data API（blobs/trees/commits）：
+//   Git Data API 在完全空仓库上返回 409 "Git Repository is empty"，无法创建首个提交；
+//   Contents API 的首个 PUT 能初始化空仓库（建分支 + 首提交）。代价是一文件一提交（非原子），
+//   种子场景可接受；站点运行时写入（writeNote）仍走 Git Data API 保原子（那时仓库已非空）。
 
 const TOKEN = process.env.GITHUB_TOKEN
 const OWNER = process.env.NOTES_OWNER || 'EddyChen'
@@ -23,12 +28,6 @@ const repoBase = `${API}/repos/${OWNER}/${REPO}`
 
 async function request(url, init = {}) {
   return fetch(url, { ...init, headers })
-}
-
-async function getJson(url, init) {
-  const res = await request(url, init)
-  if (!res.ok) throw new Error(`GitHub API ${res.status} ${init?.method || 'GET'} ${url}: ${await res.text()}`)
-  return res.json()
 }
 
 // Node 脚本（非浏览器），可用 Buffer 做 utf-8 → base64
@@ -60,52 +59,22 @@ const SAMPLE_CATALOG = [
   },
 ]
 
-// 原子提交多个文件；兼容空仓库（首次提交：无 parent、POST 创建 ref）与已有仓库（PATCH ref）。
-async function atomicCommit(files, message) {
-  let commitSha = null
-  let baseTreeSha = null
-  const refRes = await request(`${repoBase}/git/ref/heads/${BRANCH}`)
-  if (refRes.ok) {
-    const ref = await refRes.json()
-    commitSha = ref.object.sha
-    const head = await getJson(`${repoBase}/git/commits/${commitSha}`)
-    baseTreeSha = head.tree.sha
+// 创建/更新单个文件。已存在则先取其 sha（更新需 sha，防误覆盖）；新建（GET 404）无需 sha。
+async function putFile(path, content, message) {
+  let sha
+  const ex = await request(`${repoBase}/contents/${path}?ref=${encodeURIComponent(BRANCH)}`)
+  if (ex.ok) {
+    const j = await ex.json()
+    sha = Array.isArray(j) ? j[0]?.sha : j.sha
   }
-
-  const tree = []
-  for (const f of files) {
-    const blob = await getJson(`${repoBase}/git/blobs`, {
-      method: 'POST',
-      body: JSON.stringify({ content: encodeBase64(f.content), encoding: 'base64' }),
-    })
-    tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha })
-  }
-
-  const treeBody = baseTreeSha ? { base_tree: baseTreeSha, tree } : { tree }
-  const newTree = await getJson(`${repoBase}/git/trees`, {
-    method: 'POST',
-    body: JSON.stringify(treeBody),
+  const body = { message, content: encodeBase64(content), branch: BRANCH }
+  if (sha) body.sha = sha
+  const res = await request(`${repoBase}/contents/${path}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
   })
-
-  const commitBody = { message, tree: newTree.sha }
-  if (commitSha) commitBody.parents = [commitSha]
-  const newCommit = await getJson(`${repoBase}/git/commits`, {
-    method: 'POST',
-    body: JSON.stringify(commitBody),
-  })
-
-  if (commitSha) {
-    await request(`${repoBase}/git/refs/heads/${BRANCH}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ sha: newCommit.sha }),
-    })
-  } else {
-    // 空仓库：创建分支 ref（成为默认分支）
-    await request(`${repoBase}/git/refs`, {
-      method: 'POST',
-      body: JSON.stringify({ ref: `refs/heads/${BRANCH}`, sha: newCommit.sha }),
-    })
-  }
+  if (!res.ok) throw new Error(`GitHub API ${res.status} PUT contents/${path}: ${await res.text()}`)
+  return res.json()
 }
 
 async function seed() {
@@ -119,13 +88,8 @@ async function seed() {
   }
 
   console.log('catalog.json 不存在，开始初始化（示例笔记 + catalog）…')
-  await atomicCommit(
-    [
-      { path: SAMPLE_PATH, content: SAMPLE_NOTE },
-      { path: 'catalog.json', content: JSON.stringify(SAMPLE_CATALOG, null, 2) },
-    ],
-    'chore: seed notes repo with hello-world example',
-  )
+  await putFile(SAMPLE_PATH, SAMPLE_NOTE, 'chore: seed notes repo with hello-world example')
+  await putFile('catalog.json', JSON.stringify(SAMPLE_CATALOG, null, 2), 'chore: add catalog.json')
   console.log(`初始化完成：已创建 ${SAMPLE_PATH} + catalog.json（分支 ${BRANCH}）`)
 }
 
