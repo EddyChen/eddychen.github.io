@@ -7,7 +7,7 @@ import { renderMarkdown } from '../lib/markdown'
 
 const router = useRouter()
 const { saveNote } = useNotes()
-const { status } = useAuth()
+const { token } = useAuth()
 
 const title = ref('')
 const tagsInput = ref('')
@@ -53,7 +53,7 @@ async function onSave() {
 
 <template>
   <div class="write-view">
-    <template v-if="status !== 'valid'">
+    <template v-if="!token">
       <p class="need-auth">
         请先在 <RouterLink to="/settings">设置</RouterLink> 页配置 GitHub PAT。
       </p>

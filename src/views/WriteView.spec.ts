@@ -83,4 +83,11 @@ describe('WriteView', () => {
     await flushPromises()
     expect(w2.text()).toMatch(/rate limit|失败|error/i)
   })
+
+  it('shows the editor when a token exists even if status is not yet validated (I-3)', () => {
+    mockStatus.value = 'unset'
+    const w = mountWrite()
+    expect(w.find('.need-auth').exists()).toBe(false)
+    expect(w.find('#title').exists()).toBe(true)
+  })
 })

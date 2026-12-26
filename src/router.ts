@@ -13,6 +13,8 @@ const router = createRouter({
     { path: '/note/:path(.*)', name: 'note', component: NoteView },
     { path: '/write', name: 'write', component: WriteView },
     { path: '/settings', name: 'settings', component: SettingsView },
+    // catch-all：未知路径重定向首页，避免 TOC/手输错误路径白屏（I-7 纵深防御）。
+    { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
 

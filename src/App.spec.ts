@@ -19,4 +19,11 @@ describe('app shell', () => {
   it('note route captures a multi-segment repo path (preflight ruling 2)', () => {
     expect(router.resolve('/note/dev/hello.md').name).toBe('note')
   })
+
+  it('renders a top nav linking to write and settings (I-1)', () => {
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    const hrefs = wrapper.findAll('nav a').map((a) => a.attributes('href') || '')
+    expect(hrefs.some((h) => h.includes('/write'))).toBe(true)
+    expect(hrefs.some((h) => h.includes('/settings'))).toBe(true)
+  })
 })
