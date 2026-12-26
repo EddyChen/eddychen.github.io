@@ -6,15 +6,17 @@ import { ref } from 'vue'
 const mockByCategory = vi.fn(() => [] as Array<Record<string, unknown>>)
 const mockByTag = vi.fn(() => [] as Array<Record<string, unknown>>)
 const mockCatalog = ref<Array<Record<string, unknown>>>([])
+const mockLoadCatalog = vi.fn().mockResolvedValue(undefined)
+const mockError = ref<string | null>(null)
 vi.mock('../stores/notes', () => ({
   useNotes: () => ({
     byCategory: mockByCategory,
     byTag: mockByTag,
     catalog: mockCatalog,
     recent: vi.fn(() => mockCatalog.value.slice(0, 5)),
-    loadCatalog: vi.fn().mockResolvedValue(undefined),
+    loadCatalog: mockLoadCatalog,
     loading: ref(false),
-    error: ref(null),
+    error: mockError,
   }),
 }))
 
@@ -33,6 +35,7 @@ beforeEach(() => {
   mockCatalog.value = []
   mockByCategory.mockReturnValue([])
   mockByTag.mockReturnValue([])
+  mockError.value = null
 })
 
 describe('NotesView', () => {
@@ -53,5 +56,22 @@ describe('NotesView', () => {
     await router.isReady()
     const w = mount(NotesView, { global: { plugins: [router] } })
     expect(w.text()).toMatch(/没有|暂无|无匹配/)
+  })
+
+  it('loads catalog on mount when empty (I-2)', async () => {
+    mockCatalog.value = []
+    await router.push('/notes?category=dev')
+    await router.isReady()
+    mount(NotesView, { global: { plugins: [router] } })
+    expect(mockLoadCatalog).toHaveBeenCalled()
+  })
+
+  it('shows error banner instead of empty state when load fails (I-8)', async () => {
+    mockError.value = 'token rejected'
+    mockByCategory.mockReturnValue([])
+    await router.push('/notes?category=dev')
+    await router.isReady()
+    const w = mount(NotesView, { global: { plugins: [router] } })
+    expect(w.text()).toMatch(/加载失败|检查|设置/)
   })
 })

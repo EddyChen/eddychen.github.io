@@ -9,6 +9,7 @@ const mockCatalog = ref<Array<Record<string, unknown>>>([])
 const mockRecent = vi.fn(() => mockCatalog.value.slice(0, 5))
 const mockLoadCatalog = vi.fn().mockResolvedValue(undefined)
 const mockByCategory = vi.fn(() => [] as unknown[])
+const mockError = ref<string | null>(null)
 vi.mock('../stores/notes', () => ({
   useNotes: () => ({
     catalog: mockCatalog,
@@ -16,7 +17,7 @@ vi.mock('../stores/notes', () => ({
     loadCatalog: mockLoadCatalog,
     byCategory: mockByCategory,
     loading: ref(false),
-    error: ref(null),
+    error: mockError,
   }),
 }))
 const mockSearch = vi.fn((cat: Array<Record<string, unknown>>, q: string) =>
@@ -38,6 +39,7 @@ function mountHome() {
 beforeEach(() => {
   vi.clearAllMocks()
   mockCatalog.value = []
+  mockError.value = null
 })
 
 describe('HomeView', () => {
@@ -73,5 +75,12 @@ describe('HomeView', () => {
     expect(mockSearch).toHaveBeenCalled()
     expect(w.text()).toContain('Vue Router')
     expect(w.text()).not.toContain('Coffee')
+  })
+
+  it('shows error banner when catalog load fails (I-8)', async () => {
+    mockError.value = 'token rejected'
+    const w = mountHome()
+    await w.vm.$nextTick()
+    expect(w.text()).toMatch(/加载失败|检查|设置/)
   })
 })

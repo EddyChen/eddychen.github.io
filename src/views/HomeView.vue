@@ -5,7 +5,7 @@ import { searchNotes } from '../lib/search'
 import NoteCard from '../components/NoteCard.vue'
 import SearchBox from '../components/SearchBox.vue'
 
-const { catalog, recent, loadCatalog } = useNotes()
+const { catalog, recent, loadCatalog, error } = useNotes()
 const query = ref('')
 // 简介链接默认指向 notes 仓库（可配置为后续细化）
 const repoUrl = 'https://github.com/EddyChen/notes'
@@ -33,6 +33,8 @@ const displayed = computed(() => {
       <a class="repo-link" :href="repoUrl" target="_blank" rel="noopener">仓库地址</a>
     </header>
 
+    <p v-if="error" class="error-banner">笔记加载失败：{{ error }}。请检查 <RouterLink to="/settings">设置</RouterLink>。</p>
+
     <SearchBox v-model:query="query" />
 
     <nav class="categories">
@@ -46,7 +48,7 @@ const displayed = computed(() => {
       <div v-if="displayed.length" class="cards">
         <NoteCard v-for="entry in displayed" :key="entry.path" :entry="entry" />
       </div>
-      <p v-else class="empty">还没有笔记，去「随手记」写一篇吧。</p>
+      <p v-else-if="!error" class="empty">还没有笔记，去「随手记」写一篇吧。</p>
     </section>
   </div>
 </template>
