@@ -1,7 +1,7 @@
 # 个人工具站（知识库 + 随手记）设计文档
 
 - 日期：2026-12-26
-- 状态：草稿，待批准
+- 状态：已纳入用户答复（2026-12-26），待批准
 - 仓库：`eddychen.github.io`（前端）+ `eddychen/notes`（数据，私有）
 
 ## 1. 意图与背后的原因
@@ -66,8 +66,8 @@
 ## 5. 架构细节
 
 ### 5.1 仓库划分
-- `eddychen.github.io`（公开）：前端源码 + 构建配置 + Actions workflow。
-- `eddychen/notes`（私有）：笔记数据。**需确认是否已存在，没有则新建。**
+- `EddyChen/eddychen.github.io`（公开）：前端源码 + 构建配置 + Actions workflow。**Pages 发布源已切到 GitHub Actions**（用户已配置完成）。
+- `EddyChen/notes`（私有）：笔记数据。**已确认存在，当前为空仓库**——实现第一步需初始化（建 `catalog.json`、分类目录、首篇示例笔记）。SSH 地址 `ssh://git@ssh.github.com:443/EddyChen/notes.git`（本机 22 端口不通，走 443）。
 
 ### 5.2 notes 仓库结构
 ```
@@ -100,7 +100,7 @@ summary:
 - 认证：`Authorization: Bearer <PAT>`。
 
 ### 5.5 站点页面（Vue Router hash 模式）
-1. `/` 首页：个人简介（头像/名字/一句话/链接）+ 索引区（最近笔记、按分类、按标签、搜索框）。
+1. `/` 首页：个人简介（名字 **月下爲君** + 仓库地址链接；头像/一句话留占位可后续补）+ 索引区（最近笔记、按分类、按标签、搜索框）。
 2. `/notes` 列表：按分类/标签筛选，卡片列表（标题/日期/摘要）。
 3. `/note/:slug` 阅读：渲染 Markdown + 目录（TOC）+ 编辑入口。
 4. `/write` 随手记：编辑器（标题/标签/分类 + Markdown + 实时预览），保存即提交。
@@ -111,7 +111,7 @@ summary:
 - Vue Router（hash 模式，github.io 免配 404）
 - 状态：composable（小状态，暂不引入 Pinia）
 - markdown-it（解析）+ DOMPurify（消毒，**必须**）+ highlight.js（代码高亮）
-- Fuse.js（客户端模糊搜索）
+- Fuse.js（客户端模糊搜索）——**一期只搜元数据+摘要**（读 `catalog.json`，秒出、零额外请求）；全文搜索放二期（懒加载全部 .md + 缓存）。用户已确认。
 - GitHub Actions（build + `deploy-pages`）
 - 可选三期：KaTeX（公式）、Mermaid（图表）、Shiki（高质量高亮）
 
@@ -139,7 +139,15 @@ summary:
 - catalog.json 具体字段、错误处理/重试策略。
 - PWA manifest / 图标细节。
 
-## 8. 待确认的开放问题
-- `eddychen/notes` 私有仓库是否已存在？没有要新建。
-- 首页简介要放什么（需要用户素材：名字、一句话介绍、链接）。
-- 分类规划（`dev`/`life`/`tools` 是猜测，需用户确认或调整）。
+## 8. 开放问题的处理结果（2026-12-26 用户已答复）
+- **notes 仓库**：`EddyChen/notes` 已存在、当前为空 → 实现时加初始化步骤（`catalog.json` + 分类目录 + 首篇笔记）。
+- **搜索范围**：一期只搜元数据+摘要，全文搜索二期 → 已定。
+- **Pages 发布源**：用户已切到 GitHub Actions → 前置完成。
+- **首页简介**：名字"月下爲君" + 仓库地址链接 → 已采用（头像/一句话留占位）。
+- **分类规划**：`dev / life / tools` 作为初始分类（分类只是文件夹，按需增删，成本低）。
+
+## 9. 建造者已做的决定（标注供核对）
+- 一期只交付 MVP，架构为二期（配图 blob、编辑冲突、全文搜索、PWA）预留扩展点，避免返工。
+- notes 仓库为空 → 实现第一步做初始化（`catalog.json`、`dev/life/tools` 目录、首篇示例笔记）。
+- 首页简介链接默认指向 notes 仓库（`https://github.com/EddyChen/notes`），做成可配置，想换目标改一行即可。
+- 头像/一句话介绍留占位，用户后续补素材。
