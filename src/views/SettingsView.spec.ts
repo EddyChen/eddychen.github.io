@@ -13,9 +13,12 @@ const validate = vi.fn().mockResolvedValue(false)
 const logout = vi.fn()
 const getOwner = vi.fn(() => 'EddyChen')
 const getRepo = vi.fn(() => 'notes')
+const setLlmToken = vi.fn()
+const clearLlmToken = vi.fn()
+const getLlmToken = vi.fn(() => null)
 
 vi.mock('../stores/auth', () => ({
-  useAuth: () => ({ token, status, error, setToken, validate, logout, getOwner, getRepo }),
+  useAuth: () => ({ token, status, error, setToken, validate, logout, getOwner, getRepo, setLlmToken, clearLlmToken, getLlmToken }),
 }))
 
 const mockRebuild = vi.fn().mockResolvedValue(undefined)
@@ -69,5 +72,25 @@ describe('SettingsView', () => {
     expect(w.find('button.rebuild').exists()).toBe(true)
     await w.find('button.rebuild').trigger('click')
     expect(mockRebuild).toHaveBeenCalled()
+  })
+
+  it('renders an OpenRouter key input in an AI section', () => {
+    const w = mount(SettingsView)
+    const input = w.find('#llm-key')
+    expect(input.exists()).toBe(true)
+    expect(input.attributes('type')).toBe('password')
+  })
+
+  it('save calls setLlmToken with the input value', async () => {
+    const w = mount(SettingsView)
+    await w.find('#llm-key').setValue('test-llm-key')
+    await w.find('button.llm-save').trigger('click')
+    expect(setLlmToken).toHaveBeenCalledWith('test-llm-key')
+  })
+
+  it('clear calls clearLlmToken', async () => {
+    const w = mount(SettingsView)
+    await w.find('button.llm-clear').trigger('click')
+    expect(clearLlmToken).toHaveBeenCalled()
   })
 })

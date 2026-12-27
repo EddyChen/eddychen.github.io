@@ -36,4 +36,19 @@ describe('useAuth', () => {
     expect(getToken()).toBeNull()
     expect(status.value).toBe('unset')
   })
+
+  it('setLlmToken persists to localStorage nn.openrouter and getLlmToken reads it', () => {
+    const { setLlmToken, getLlmToken } = useAuth()
+    setLlmToken('test-llm-key')
+    expect(getLlmToken()).toBe('test-llm-key')
+    expect(localStorage.getItem('nn.openrouter')).toBe('test-llm-key')
+  })
+
+  it('clearLlmToken removes nn.openrouter and getLlmToken returns null', () => {
+    const { setLlmToken, clearLlmToken, getLlmToken } = useAuth()
+    setLlmToken('test-llm-key')
+    clearLlmToken()
+    expect(getLlmToken()).toBeNull()
+    expect(localStorage.getItem('nn.openrouter')).toBeNull()
+  })
 })

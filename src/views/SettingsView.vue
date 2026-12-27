@@ -3,13 +3,26 @@ import { ref } from 'vue'
 import { useAuth } from '../stores/auth'
 import { useNotes } from '../stores/notes'
 
-const { token, status, error, setToken, validate, logout, getOwner, getRepo } = useAuth()
+const { token, status, error, setToken, validate, logout, getOwner, getRepo, setLlmToken, clearLlmToken } = useAuth()
 const { rebuild, loading: rebuilding } = useNotes()
 const draft = ref('')
+const llmDraft = ref('')
+const llmSaved = ref(false)
 
 async function onSave() {
   setToken(draft.value)
   await validate()
+}
+
+function onSaveLlm() {
+  setLlmToken(llmDraft.value)
+  llmSaved.value = true
+}
+
+function onClearLlm() {
+  clearLlmToken()
+  llmDraft.value = ''
+  llmSaved.value = false
 }
 </script>
 
@@ -42,6 +55,24 @@ async function onSave() {
       <h2>仓库</h2>
       <p class="repo">{{ getOwner() }}/{{ getRepo() }}</p>
       <button class="logout" @click="logout">登出</button>
+    </section>
+
+    <section class="llm-section">
+      <h2>AI 整理</h2>
+      <label for="llm-key">OpenRouter API Key</label>
+      <input
+        id="llm-key"
+        type="password"
+        v-model="llmDraft"
+        placeholder="粘贴 OpenRouter API Key"
+        autocomplete="off"
+      />
+      <div class="llm-actions">
+        <button class="save llm-save" @click="onSaveLlm">保存</button>
+        <button class="llm-clear" @click="onClearLlm">清除</button>
+        <span v-if="llmSaved" class="llm-saved" role="status">已保存</span>
+      </div>
+      <p class="llm-hint">仅保存在本机浏览器，不会上传到任何仓库或服务器。</p>
     </section>
 
     <section class="rebuild-section">
@@ -86,7 +117,8 @@ h2 {
   letter-spacing: 0.02em;
 }
 
-label[for='token'] {
+label[for='token'],
+label[for='llm-key'] {
   display: block;
   margin-bottom: 0.4rem;
   font-size: 0.88rem;
@@ -187,5 +219,44 @@ button.rebuild:hover:not(:disabled) {
 
 button.rebuild:disabled {
   opacity: 0.55;
+}
+
+.llm-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 0.9rem;
+}
+
+.llm-actions button.save {
+  margin-top: 0;
+}
+
+button.llm-clear {
+  padding: 0.6rem 1.2rem;
+  background: var(--surface);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.92rem;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+button.llm-clear:hover {
+  color: var(--indigo-deep);
+  border-color: #b9c6d1;
+  background: var(--indigo-wash);
+}
+
+.llm-saved {
+  font-size: 0.88rem;
+  color: var(--indigo);
+}
+
+.llm-hint {
+  margin-top: 0.8rem;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--ink-3);
 }
 </style>

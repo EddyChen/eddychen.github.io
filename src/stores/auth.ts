@@ -4,6 +4,7 @@ import { createGithubClient } from '../api/github'
 const TOKEN_KEY = 'nn.token'
 const OWNER_KEY = 'nn.owner'
 const REPO_KEY = 'nn.repo'
+const LLM_KEY = 'nn.openrouter'
 const DEFAULT_OWNER = 'EddyChen'
 const DEFAULT_REPO = 'notes'
 
@@ -11,6 +12,7 @@ export type AuthStatus = 'unset' | 'validating' | 'valid' | 'invalid'
 
 // 模块级单例状态：所有 useAuth() 调用共享同一份 ref。
 const token: Ref<string | null> = ref<string | null>(null)
+const llmToken: Ref<string | null> = ref<string | null>(null)
 const status: Ref<AuthStatus> = ref<AuthStatus>('unset')
 const error: Ref<string | null> = ref<string | null>(null)
 
@@ -22,6 +24,8 @@ function ensureInit(): void {
   try {
     const stored = localStorage.getItem(TOKEN_KEY)
     if (stored) token.value = stored
+    const storedLlm = localStorage.getItem(LLM_KEY)
+    if (storedLlm) llmToken.value = storedLlm
   } catch {
     /* localStorage 不可用（ SSR / 隐私模式）*/
   }
@@ -55,6 +59,29 @@ function setToken(t: string): void {
 function getToken(): string | null {
   ensureInit()
   return token.value
+}
+
+function setLlmToken(t: string): void {
+  llmToken.value = t
+  try {
+    localStorage.setItem(LLM_KEY, t)
+  } catch {
+    /* ignore */
+  }
+}
+
+function getLlmToken(): string | null {
+  ensureInit()
+  return llmToken.value
+}
+
+function clearLlmToken(): void {
+  llmToken.value = null
+  try {
+    localStorage.removeItem(LLM_KEY)
+  } catch {
+    /* ignore */
+  }
 }
 
 async function validate(): Promise<boolean> {
@@ -98,5 +125,5 @@ function logout(): void {
 
 export function useAuth() {
   ensureInit()
-  return { token, status, error, setToken, getToken, validate, logout, getOwner, getRepo }
+  return { token, status, error, setToken, getToken, validate, logout, getOwner, getRepo, setLlmToken, getLlmToken, clearLlmToken }
 }
