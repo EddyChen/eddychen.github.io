@@ -19,6 +19,7 @@ const summary = ref('')
 const markdown = ref('')
 const saving = ref(false)
 const error = ref<string | null>(null)
+const organizeError = ref<string | null>(null)
 const success = ref(false)
 
 // 逗号分隔 → 标签数组
@@ -36,8 +37,10 @@ const hasLlmKey = computed(() => !!getLlmToken())
 async function onOrganize() {
   const key = getLlmToken()
   if (!key) return // 设置页提示行已显示，不发请求
+  if (!raw.value.trim()) return // 防御：手写模式下无原文，不发空请求
   saving.value = true
   error.value = null
+  organizeError.value = null
   success.value = false
   try {
     const draft = await organizeNote(raw.value, key)
@@ -49,7 +52,7 @@ async function onOrganize() {
     stage.value = 'edit'
   } catch (e) {
     // 池繁忙 / key 无效 / 解析失败的 message 一并显示，原文保留在 #raw
-    error.value = e instanceof Error ? e.message : String(e)
+    organizeError.value = e instanceof Error ? e.message : String(e)
   } finally {
     saving.value = false
   }
@@ -109,7 +112,7 @@ async function onSave() {
             </button>
             <a class="handwrite" @click="stage = 'edit'">手写 Markdown</a>
           </div>
-          <p v-if="error" class="error" role="alert">整理失败：{{ error }}</p>
+          <p v-if="organizeError" class="error" role="alert">整理失败：{{ organizeError }}</p>
         </div>
         <form v-else class="editor" @submit.prevent="onSave">
           <div class="field">
@@ -142,9 +145,10 @@ async function onSave() {
             <button class="save" type="button" :disabled="saving" @click="onSave">
               {{ saving ? '保存中…' : '保存' }}
             </button>
-            <button class="secondary" type="button" :disabled="saving" @click="onOrganize">重新整理</button>
+            <button class="secondary" type="button" :disabled="saving || !raw.trim()" @click="onOrganize">重新整理</button>
             <button class="secondary back-to-raw" type="button" @click="backToRaw">返回修改原文</button>
             <p v-if="success" class="success" role="status">已保存</p>
+            <p v-else-if="organizeError" class="error" role="alert">整理失败：{{ organizeError }}</p>
             <p v-else-if="error" class="error" role="alert">保存失败：{{ error }}</p>
           </div>
         </form>

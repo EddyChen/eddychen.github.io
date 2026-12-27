@@ -194,4 +194,27 @@ describe('WriteView 两段式', () => {
     expect(w.find('.need-auth').exists()).toBe(false)
     expect(w.find('#raw').exists()).toBe(true)
   })
+
+  it('reorganize button disabled in handwrite mode (empty raw)', async () => {
+    const w = mountWrite()
+    await w.find('a.handwrite').trigger('click')
+    const reorganize = w.findAll('button.secondary')[0]
+    expect(reorganize.attributes('disabled')).toBeDefined()
+  })
+
+  it('organize failure in stage 2 shows organize prefix not save prefix', async () => {
+    mockOrganizeNote.mockResolvedValue(draft)
+    const w = mountWrite()
+    await w.find('#raw').setValue('原文')
+    await w.find('button.organize').trigger('click')
+    await flushPromises()
+    expect(w.find('#title').exists()).toBe(true)
+    mockOrganizeNote.mockRejectedValue(new Error('免费模型池繁忙，请稍后重试'))
+    const reorganize = w.findAll('button.secondary')[0]
+    expect(reorganize.attributes('disabled')).toBeUndefined()
+    await reorganize.trigger('click')
+    await flushPromises()
+    expect(w.text()).toMatch(/整理失败/)
+    expect(w.text()).not.toMatch(/保存失败/)
+  })
 })
