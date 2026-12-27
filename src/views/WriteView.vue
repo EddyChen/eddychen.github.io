@@ -4,11 +4,14 @@ import { useRouter } from 'vue-router'
 import { useNotes } from '../stores/notes'
 import { useAuth } from '../stores/auth'
 import { renderMarkdown } from '../lib/markdown'
+import { organizeNote } from '../lib/llm'
 
 const router = useRouter()
 const { saveNote } = useNotes()
-const { token } = useAuth()
+const { token, getLlmToken } = useAuth()
 
+const stage = ref<'raw' | 'edit'>('raw')
+const raw = ref('')
 const title = ref('')
 const tagsInput = ref('')
 const category = ref('dev')
@@ -27,6 +30,36 @@ const tags = computed(() =>
 )
 // 实时预览（computed 即时渲染；防抖留作长文优化——见裁决）
 const preview = computed(() => renderMarkdown(markdown.value))
+
+const hasLlmKey = computed(() => !!getLlmToken())
+
+async function onOrganize() {
+  const key = getLlmToken()
+  if (!key) return // 设置页提示行已显示，不发请求
+  saving.value = true
+  error.value = null
+  success.value = false
+  try {
+    const draft = await organizeNote(raw.value, key)
+    title.value = draft.title
+    tagsInput.value = draft.tags.join(', ')
+    category.value = draft.category
+    summary.value = draft.summary
+    markdown.value = draft.markdown
+    stage.value = 'edit'
+  } catch (e) {
+    // 池繁忙 / key 无效 / 解析失败的 message 一并显示，原文保留在 #raw
+    error.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    saving.value = false
+  }
+}
+
+function backToRaw() {
+  error.value = null
+  success.value = false
+  stage.value = 'raw'
+}
 
 async function onSave() {
   saving.value = true
@@ -59,7 +92,26 @@ async function onSave() {
     <template v-else>
       <h1>随手记</h1>
       <div class="write-grid">
-        <form class="editor" @submit.prevent="onSave">
+        <div v-if="stage === 'raw'" class="raw-stage">
+          <textarea
+            id="raw"
+            v-model="raw"
+            autofocus
+            rows="12"
+            placeholder="说点什么，或随便打一段…（可用输入法语音键）"
+          ></textarea>
+          <p v-if="!hasLlmKey" class="need-auth">
+            请先在 <RouterLink to="/settings">设置</RouterLink> 页配置 OpenRouter API Key。
+          </p>
+          <div class="raw-actions">
+            <button class="organize" type="button" :disabled="saving || !raw.trim()" @click="onOrganize">
+              {{ saving ? '整理中…' : '✨ 整理成笔记' }}
+            </button>
+            <a class="handwrite" @click="stage = 'edit'">手写 Markdown</a>
+          </div>
+          <p v-if="error" class="error" role="alert">整理失败：{{ error }}</p>
+        </div>
+        <form v-else class="editor" @submit.prevent="onSave">
           <div class="field">
             <label for="title">标题</label>
             <input id="title" v-model="title" placeholder="想一个名字" required />
@@ -90,11 +142,13 @@ async function onSave() {
             <button class="save" type="button" :disabled="saving" @click="onSave">
               {{ saving ? '保存中…' : '保存' }}
             </button>
+            <button class="secondary" type="button" :disabled="saving" @click="onOrganize">重新整理</button>
+            <button class="secondary back-to-raw" type="button" @click="backToRaw">返回修改原文</button>
             <p v-if="success" class="success" role="status">已保存</p>
             <p v-else-if="error" class="error" role="alert">保存失败：{{ error }}</p>
           </div>
         </form>
-        <div class="preview-pane">
+        <div v-if="stage === 'edit'" class="preview-pane">
           <div class="preview markdown-body" v-html="preview" />
           <p v-if="!markdown" class="preview-hint">写下的内容会实时预览在这里。</p>
         </div>
@@ -196,7 +250,8 @@ h1 {
   margin-top: 0.3rem;
 }
 
-button.save {
+button.save,
+button.organize {
   padding: 0.6rem 1.5rem;
   background: var(--indigo);
   color: #ffffff;
@@ -207,11 +262,81 @@ button.save {
   transition: background-color 0.15s;
 }
 
-button.save:hover {
+button.save:hover,
+button.organize:hover {
   background: var(--indigo-deep);
 }
 
-button.save:disabled {
+button.save:disabled,
+button.organize:disabled {
+  opacity: 0.55;
+}
+
+.raw-stage {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+}
+
+.raw-stage .need-auth {
+  padding: 0;
+}
+
+.raw-stage textarea {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  line-height: 1.85;
+  color: var(--ink);
+  min-height: 14rem;
+  resize: vertical;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.raw-stage textarea:focus {
+  outline: none;
+  border-color: var(--indigo);
+  box-shadow: 0 0 0 3px rgba(62, 92, 118, 0.14);
+}
+
+.raw-stage textarea::placeholder {
+  color: var(--ink-3);
+}
+
+.raw-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+a.handwrite {
+  color: var(--indigo);
+  font-size: 0.92rem;
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+
+button.secondary {
+  padding: 0.6rem 1.2rem;
+  background: var(--surface);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.92rem;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+button.secondary:hover {
+  color: var(--indigo-deep);
+  border-color: #b9c6d1;
+  background: var(--indigo-wash);
+}
+
+button.secondary:disabled {
   opacity: 0.55;
 }
 
