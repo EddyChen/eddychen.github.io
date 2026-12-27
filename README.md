@@ -45,7 +45,7 @@ npm run build    # 类型检查（vue-tsc）+ 构建，产出 dist/
 2. 粘贴进站点「设置」页的「AI 整理」区块。
 3. key 仅存浏览器 localStorage（`nn.openrouter`），由浏览器直发 `openrouter.ai`，不进任何仓库或服务器。
 
-模型回退链：`~z-ai/glm-latest:free` → `nvidia/nemotron-3.5-lightning:free`。免费模型池偶发繁忙（429）时自动换下一个模型；全部繁忙时提示「池繁忙，请稍后重试」，原文保留在输入框不丢。
+整理模型：`nvidia/nemotron-3.5-lightning:free`（推理模型，单次约 40–70 秒属正常；GLM 免费模型池因全天 429 已于 2026-12-27 摘除）。池繁忙（429）、连不上或超时时会如实提示归因（「池繁忙」/「无法连接」/「响应超时」），原文保留在输入框不丢。
 
 ## 随手记用法
 

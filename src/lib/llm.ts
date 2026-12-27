@@ -6,10 +6,8 @@ export interface NoteDraft {
   markdown: string
 }
 
-export const LLM_MODELS: readonly string[] = [
-  '~z-ai/glm-latest:free',
-  'nvidia/nemotron-3.5-lightning:free',
-]
+// GLM（~z-ai/glm-latest:free）2026-12-27 摘除：上游共享池全天 429；池恢复且需要时再改回
+export const LLM_MODELS: readonly string[] = ['nvidia/nemotron-3.5-lightning:free']
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 const APP_TITLE = '月下爲君'

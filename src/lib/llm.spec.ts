@@ -45,6 +45,7 @@ describe('organizeNote', () => {
     expect(init.headers.Authorization).toBe('Bearer test-key')
     expect(init.headers['X-Title']).toBe('月下爲君')
     const body = JSON.parse(init.body)
+    expect(LLM_MODELS[0]).toBe('nvidia/nemotron-3.5-lightning:free')
     expect(body.model).toBe(LLM_MODELS[0])
     expect(body.response_format).toEqual({ type: 'json_object' })
     expect(body.max_tokens).toBe(4000)
@@ -65,19 +66,10 @@ describe('organizeNote', () => {
     await expect(organizeNote('原文', 'test-key')).resolves.toEqual(draft)
   })
 
-  it('falls back to the second model on 429', async () => {
-    mockFetch
-      .mockResolvedValueOnce(errResponse(429, 'rate limited'))
-      .mockResolvedValueOnce(okResponse(JSON.stringify(draft)))
-    await expect(organizeNote('原文', 'test-key')).resolves.toEqual(draft)
-    expect(mockFetch).toHaveBeenCalledTimes(2)
-    const secondBody = JSON.parse(mockFetch.mock.calls[1][1].body)
-    expect(secondBody.model).toBe(LLM_MODELS[1])
-  })
-
   it('throws pool-busy message when all models fail', async () => {
     mockFetch.mockResolvedValue(errResponse(429, 'rate limited'))
     await expect(organizeNote('原文', 'test-key')).rejects.toThrow(/繁忙|稍后重试/)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
   it('throws key-invalid message on 401 without retrying', async () => {
