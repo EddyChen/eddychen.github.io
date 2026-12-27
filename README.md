@@ -37,6 +37,20 @@ npm run build    # 类型检查（vue-tsc）+ 构建，产出 dist/
 3. **Permissions** → Contents 设为 **Read and write**。
 4. 生成后粘贴进站点「设置」页（存浏览器 localStorage，只发往 `api.github.com`；所有笔记 Markdown 渲染前过 DOMPurify 消毒）。
 
+## 配置：OpenRouter API Key（AI 整理）
+
+随手记页的「✨ 整理成笔记」调用 OpenRouter，把口语化的原始文字（常为手机语音输入）整理成结构化 Markdown 笔记：
+
+1. 在 openrouter.ai/keys 获取 key（免费）。
+2. 粘贴进站点「设置」页的「AI 整理」区块。
+3. key 仅存浏览器 localStorage（`nn.openrouter`），由浏览器直发 `openrouter.ai`，不进任何仓库或服务器。
+
+模型回退链：`~z-ai/glm-latest:free` → `nvidia/nemotron-3.5-lightning:free`。免费模型池偶发繁忙（429）时自动换下一个模型；全部繁忙时提示「池繁忙，请稍后重试」，原文保留在输入框不丢。
+
+## 随手记用法
+
+手机打开「随手记」→ 对着大输入框说话（用输入法的语音键）或随便打一段口语 → 点「✨ 整理成笔记」→ 生成的标题/标签/分类/摘要/正文全部可编辑 → 确认后点「保存」原子提交进 notes 仓库。也可以点「手写 Markdown」直接用传统编辑器书写。
+
 ## notes 仓库结构（`EddyChen/notes`）
 
 ```text
@@ -71,6 +85,6 @@ GITHUB_TOKEN=*** node scripts/seed-notes.mjs
 
 ## 分期
 
-- **一期（当前）**：设置页(PAT) / 首页(简介+索引+元数据搜索) / 笔记阅读(渲染+TOC) / 随手记(原子提交) / catalog 维护。
+- **一期（当前）**：设置页(PAT + OpenRouter Key) / 首页(简介+索引+元数据搜索) / 笔记阅读(渲染+TOC) / 随手记(语音→LLM 整理→原子提交) / catalog 维护。
 - **二期**：编辑已有笔记、标签体系、笔记配图、PWA、全文搜索。
 - **三期**：KaTeX / Mermaid、主题、统计。
