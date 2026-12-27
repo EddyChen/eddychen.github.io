@@ -35,7 +35,7 @@ afterEach(() => {
 })
 
 describe('organizeNote', () => {
-  it('POSTs to OpenRouter with primary model, json_object format and max_tokens 2500', async () => {
+  it('POSTs to OpenRouter with primary model, json_object format and max_tokens 4000', async () => {
     mockFetch.mockResolvedValue(okResponse(JSON.stringify(draft)))
     await organizeNote('原文', 'test-key')
     expect(mockFetch).toHaveBeenCalledTimes(1)
@@ -47,7 +47,7 @@ describe('organizeNote', () => {
     const body = JSON.parse(init.body)
     expect(body.model).toBe(LLM_MODELS[0])
     expect(body.response_format).toEqual({ type: 'json_object' })
-    expect(body.max_tokens).toBe(2500)
+    expect(body.max_tokens).toBe(4000)
     expect(body.messages).toEqual([
       { role: 'system', content: expect.any(String) },
       { role: 'user', content: '原文' },
@@ -104,5 +104,17 @@ describe('organizeNote', () => {
   it('throws parse error when markdown missing or empty', async () => {
     mockFetch.mockResolvedValue(okResponse('{"title":"T"}'))
     await expect(organizeNote('原文', 'test-key')).rejects.toThrow(/解析|重试/)
+  })
+
+  it('surfaces a timeout message when requests abort', async () => {
+    mockFetch.mockRejectedValue(
+      Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }),
+    )
+    await expect(organizeNote('原文', 'test-key')).rejects.toThrow(/超时/)
+  })
+
+  it('surfaces a connection message when fetch fails at network level', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(organizeNote('原文', 'test-key')).rejects.toThrow(/无法连接/)
   })
 })

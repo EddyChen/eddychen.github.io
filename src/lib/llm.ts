@@ -13,9 +13,12 @@ export const LLM_MODELS: readonly string[] = [
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 const APP_TITLE = '月下爲君'
-const TIMEOUT_MS = 60_000
+const TIMEOUT_MS = 90_000
 const CATEGORIES = ['dev', 'life', 'tools']
 const PARSE_MSG = '整理结果解析失败，请重试'
+const POOL_MSG = '免费模型池繁忙，请稍后重试'
+const TIMEOUT_MSG = '模型响应超时，请稍后重试'
+const CONN_MSG = '无法连接 OpenRouter，请检查网络'
 
 const SYSTEM_PROMPT = `你是一名笔记整理助手。用户会给你一段口语化的原始记录（可能来自语音输入，含错字与冗余）。请将其整理为一篇结构化中文笔记，只输出一个 JSON 对象，不要输出任何其他文字或代码围栏标记：
 {"title": "笔记标题（不超过 20 字）", "tags": ["3-5 个简短标签"], "category": "dev|life|tools 三选一", "summary": "一句话摘要（不超过 50 字）", "markdown": "整理后的 Markdown 正文"}
@@ -24,11 +27,11 @@ const SYSTEM_PROMPT = `你是一名笔记整理助手。用户会给你一段口
 /** 致命错误：直接抛出，不再回退（key 无效、其他 4xx） */
 class LlmFatalError extends Error {}
 
-/** 可回退错误：换下一个模型；parseFailure 标记解析类失败，全部失败时优先透出 */
+/** 可回退错误：换下一个模型；finalMessage 是回退链耗尽时透出的用户侧归因文案 */
 class LlmRetryableError extends Error {
   constructor(
     message: string,
-    readonly parseFailure: boolean,
+    readonly finalMessage: string,
   ) {
     super(message)
   }
@@ -53,20 +56,21 @@ async function callModel(model: string, raw: string, apiKey: string): Promise<No
           { role: 'user', content: raw },
         ],
         response_format: { type: 'json_object' },
-        max_tokens: 2500,
+        max_tokens: 4000,
       }),
       signal: controller.signal,
     })
-  } catch {
-    // 网络错误 / 超时（AbortController）→ 进回退
-    throw new LlmRetryableError('网络错误', false)
+  } catch (e) {
+    // 超时（AbortController）与连接失败分开归因，避免误报为「池繁忙」
+    const aborted = e instanceof Error && e.name === 'AbortError'
+    throw new LlmRetryableError('网络错误', aborted ? TIMEOUT_MSG : CONN_MSG)
   } finally {
     clearTimeout(timer)
   }
 
   if (!res.ok) {
     if (res.status === 401) throw new LlmFatalError('OpenRouter API Key 无效，请到设置页检查')
-    if (res.status === 429 || res.status >= 500) throw new LlmRetryableError(`HTTP ${res.status}`, false)
+    if (res.status === 429 || res.status >= 500) throw new LlmRetryableError(`HTTP ${res.status}`, POOL_MSG)
     throw new LlmFatalError(`OpenRouter 请求失败（HTTP ${res.status}）`)
   }
 
@@ -74,31 +78,31 @@ async function callModel(model: string, raw: string, apiKey: string): Promise<No
   try {
     data = await res.json()
   } catch {
-    throw new LlmRetryableError(PARSE_MSG, true)
+    throw new LlmRetryableError(PARSE_MSG, PARSE_MSG)
   }
   const content = (data as { choices?: Array<{ message?: { content?: unknown } }> })
     ?.choices?.[0]?.message?.content
-  if (typeof content !== 'string') throw new LlmRetryableError(PARSE_MSG, true)
+  if (typeof content !== 'string') throw new LlmRetryableError(PARSE_MSG, PARSE_MSG)
 
   // 剥代码围栏，截取首个 { 到末个 } 再解析
   const stripped = content.replace(/```[a-zA-Z]*\n?/g, '')
   const start = stripped.indexOf('{')
   const end = stripped.lastIndexOf('}')
-  if (start === -1 || end <= start) throw new LlmRetryableError(PARSE_MSG, true)
+  if (start === -1 || end <= start) throw new LlmRetryableError(PARSE_MSG, PARSE_MSG)
   let parsed: unknown
   try {
     parsed = JSON.parse(stripped.slice(start, end + 1))
   } catch {
-    throw new LlmRetryableError(PARSE_MSG, true)
+    throw new LlmRetryableError(PARSE_MSG, PARSE_MSG)
   }
   return normalize(parsed, raw)
 }
 
 function normalize(parsed: unknown, raw: string): NoteDraft {
-  if (typeof parsed !== 'object' || parsed === null) throw new LlmRetryableError(PARSE_MSG, true)
+  if (typeof parsed !== 'object' || parsed === null) throw new LlmRetryableError(PARSE_MSG, PARSE_MSG)
   const o = parsed as Record<string, unknown>
   const markdown = typeof o.markdown === 'string' ? o.markdown.trim() : ''
-  if (!markdown) throw new LlmRetryableError(PARSE_MSG, true)
+  if (!markdown) throw new LlmRetryableError(PARSE_MSG, PARSE_MSG)
   const rawTitle = typeof o.title === 'string' ? o.title.trim() : ''
   const title = rawTitle || raw.slice(0, 16) || '未命名'
   const tags = Array.isArray(o.tags)
@@ -120,10 +124,9 @@ export async function organizeNote(raw: string, apiKey: string): Promise<NoteDra
       return await callModel(model, raw, apiKey)
     } catch (e) {
       if (e instanceof LlmFatalError) throw e
-      lastRetryable = e instanceof LlmRetryableError ? e : new LlmRetryableError(String(e), false)
+      lastRetryable = e instanceof LlmRetryableError ? e : new LlmRetryableError(String(e), POOL_MSG)
     }
   }
-  // 解析类失败比「池繁忙」更有信息量，优先透出
-  if (lastRetryable?.parseFailure) throw lastRetryable
-  throw new Error('免费模型池繁忙，请稍后重试')
+  // 透出最后一个可回退失败的具体归因（超时/连接/池繁忙/解析），而非笼统提示
+  throw new Error(lastRetryable?.finalMessage ?? POOL_MSG)
 }
