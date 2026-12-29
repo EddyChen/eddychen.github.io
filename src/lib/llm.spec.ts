@@ -43,7 +43,7 @@ describe('organizeNote', () => {
     expect(url).toBe(URL)
     expect(init.method).toBe('POST')
     expect(init.headers.Authorization).toBe('Bearer test-key')
-    expect(init.headers['X-Title']).toBe('月下爲君')
+    expect(init.headers['X-Title']).toBe('eddychen-notes')
     const body = JSON.parse(init.body)
     expect(LLM_MODELS[0]).toBe('nvidia/nemotron-3.5-lightning:free')
     expect(body.model).toBe(LLM_MODELS[0])
@@ -108,5 +108,11 @@ describe('organizeNote', () => {
   it('surfaces a connection message when fetch fails at network level', async () => {
     mockFetch.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(organizeNote('原文', 'test-key')).rejects.toThrow(/无法连接/)
+  })
+
+  it('throws a clear fatal error when the API key contains non ISO-8859-1 characters', async () => {
+    mockFetch.mockResolvedValue(errResponse(401, 'unauthorized'))
+    await expect(organizeNote('原文', '键abc')).rejects.toThrow(/非法字符|重新输入/)
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 })

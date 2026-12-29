@@ -10,7 +10,9 @@ export interface NoteDraft {
 export const LLM_MODELS: readonly string[] = ['nvidia/nemotron-3.5-lightning:free']
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
-const APP_TITLE = '月下爲君'
+// HTTP 头值必须 ISO-8859-1：此处若用中文站名，浏览器会在请求发出前抛 TypeError
+// （2026-12-27 实测 "String contains non ISO-8859-1 code point"），前端曾误报为「无法连接」
+const APP_TITLE = 'eddychen-notes'
 const TIMEOUT_MS = 90_000
 const CATEGORIES = ['dev', 'life', 'tools']
 const PARSE_MSG = '整理结果解析失败，请重试'
@@ -60,6 +62,7 @@ async function callModel(model: string, raw: string, apiKey: string): Promise<No
     })
   } catch (e) {
     // 超时（AbortController）与连接失败分开归因，避免误报为「池繁忙」
+    console.error('[llm] OpenRouter 请求失败:', e)
     const aborted = e instanceof Error && e.name === 'AbortError'
     throw new LlmRetryableError('网络错误', aborted ? TIMEOUT_MSG : CONN_MSG)
   } finally {
@@ -116,6 +119,10 @@ function normalize(parsed: unknown, raw: string): NoteDraft {
 }
 
 export async function organizeNote(raw: string, apiKey: string): Promise<NoteDraft> {
+  // 用户粘贴的 key 若混入中文/全角字符，fetch 会在发出前抛同类 TypeError——先拦下给明确提示
+  if (/[^\x00-\xFF]/.test(apiKey)) {
+    throw new LlmFatalError('OpenRouter API Key 含非法字符（可能混入中文或全角字符），请到设置页重新输入')
+  }
   let lastRetryable: LlmRetryableError | null = null
   for (const model of LLM_MODELS) {
     try {
